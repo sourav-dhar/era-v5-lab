@@ -7,6 +7,15 @@ sizes are parsed from the buffer_lines stored in a2_speed_memory.json, so no log
 The A3 (DSpark) tables are in teams/12-quantization/serving/speculative/inkling_dspark/. Python 3.8 or later."""
 import argparse, json, math, os, re
 import numpy as np
+
+
+def dumps(o, depth, ind=0):
+    """JSON with the first `depth` levels of objects indented, one line for everything below: a small file a person can read."""
+    if depth <= 0 or not isinstance(o, dict) or not o:
+        return json.dumps(o, default=float)
+    pad = " " * (ind + 1)
+    body = ",\n".join(f"{pad}{json.dumps(k)}: {dumps(v, depth - 1, ind + 1)}" for k, v in o.items())
+    return "{\n" + body + "\n" + " " * ind + "}"
 ap = argparse.ArgumentParser(); ap.add_argument("--results", required=True, help="folder with a1_perdoc_passes{1..6}.jsonl and a2_speed_memory.json")
 ap.add_argument("--boot", type=int, default=2000); a = ap.parse_args()
 SL = ["en", "hi", "bn", "ta", "te", "kn", "ml", "mr", "gu", "pa", "or", "as", "math", "sci", "code"]
@@ -78,9 +87,9 @@ out.append("Setup: Apple M6 Mac, llama.cpp aa631e0 (Metal, -ngl 99, flash attent
 out.append("| passes | layer visits | pp512 tok/s (reps) | tg128 tok/s (reps) | weights MiB (Metal+CPU) | KV MiB @ n_ctx=648 (768 cells) | recurrent MiB | compute MiB (Metal+CPU) | max RSS GiB | peak footprint GiB |"); out.append("|" + "---|" * 10)
 js["a2"] = {}
 for t in PASSES:
-    r = a2[t]; b = bufs(t); n = int(t); visits = 6 + 12 * n + 6; js["a2"][t] = dict(r, **b, layer_visits=visits)
+    r = a2[t]; b = bufs(t); n = int(t); visits = 6 + 12 * n + 6; js["a2"][t] = dict({k: v for k, v in r.items() if k != "buffer_lines"}, **b, layer_visits=visits)
     pp_reps = ", ".join("%.0f" % x["pp_tps"] for x in r["reps"]); tg_reps = ", ".join("%.1f" % x["tg_tps"] for x in r["reps"])
     out.append(f"| {t} | {visits} | {r['pp_tps_mean']:.1f} ({pp_reps}) | {r['tg_tps_mean']:.2f} ({tg_reps}) | "
                f"{b['weights_metal_mib']+b['weights_cpu_mib']:.0f} | {b['kv_metal_mib']:.0f} | {b['recurrent_state_mib']:.1f} | {b['compute_metal_mib']:.0f}+{b['compute_cpu_mib']:.0f} | {r['max_rss_bytes']/2**30:.2f} | {r['peak_footprint_bytes']/2**30:.2f} |")
-open(f"{a.results}/summary_tables.md", "w").write("\n".join(out) + "\n"); json.dump(js, open(f"{a.results}/summary_tables.json", "w"), indent=1, default=float)
+open(f"{a.results}/summary_tables.md", "w").write("\n".join(out) + "\n"); open(f"{a.results}/summary_tables.json", "w").write(dumps(js, 2) + "\n")
 print("\n".join(out))

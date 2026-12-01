@@ -8,7 +8,9 @@
 # --planted  after the checks, run planted_bugs.py (29 planted bugs, one at a time) on the scratch tree and write
 #            lab5/looped/planted_bugs_results.txt
 # --keep     keep the scratch folder and print its path
-# PYTHON     the interpreter (default: python); it needs torch, numpy, pyyaml and pytest.
+# PYTHON     the interpreter (default: python); it needs torch, numpy, pyyaml, tokenizers and pytest.
+#            The lab pin is torch 2.14.1. Below it the 3 resume checks (tests/looped_resume_check.py) are skipped with a
+#            message, not run: Team 7's checkpoint loader raises KeyError there. The other 27 run on any recent torch.
 #
 # Steps: git archive of BASE (teams/05-architecture and the three teams its tests read) -> an untouched copy (base/) and
 # a patched copy (patched/) -> git apply harness_loop.patch to patched/ -> arms/*.yaml to configs/arms/looped/ ->
@@ -17,6 +19,7 @@
 set -euo pipefail
 
 BASE=1712677c401dbc0f0700a33c95fc368abb72626b
+MIN_TORCH=2.14.1
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 PY=${PYTHON:-python}
@@ -29,6 +32,14 @@ for arg in "$@"; do
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
+
+TORCH_V=$("$PY" -c 'import torch; print(torch.__version__)')
+echo "run_checks: torch $TORCH_V (lab pin $MIN_TORCH)"
+if "$PY" -c "import sys, torch; sys.exit(0 if torch.__version__ >= '$MIN_TORCH' else 1)"; then
+  echo "run_checks: at or above the pin, so all 30 checks run and none is skipped"
+else
+  echo "run_checks: BELOW the pin: the 3 resume checks will be SKIPPED, not passed (Team 7's checkpoint loader needs torch $MIN_TORCH); the other 27 run"
+fi
 
 git -C "$REPO" cat-file -e "$BASE^{commit}" 2>/dev/null || {
   echo "commit $BASE is not in this clone: fetch upstream main first (git fetch upstream)" >&2

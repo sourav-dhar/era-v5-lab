@@ -12,6 +12,15 @@ The TSV is read only to count characters per document (for bits per character); 
 import argparse, collections, json, math
 import numpy as np
 
+
+def dumps(o, depth, ind=0):
+    """JSON with the first `depth` levels of objects indented, one line for everything below: a small file a person can read."""
+    if depth <= 0 or not isinstance(o, dict) or not o:
+        return json.dumps(o, default=float)
+    pad = " " * (ind + 1)
+    body = ",\n".join(f"{pad}{json.dumps(k)}: {dumps(v, depth - 1, ind + 1)}" for k, v in o.items())
+    return "{\n" + body + "\n" + " " * ind + "}"
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--results", required=True)
 ap.add_argument("--data", required=True, help="the TSV written by prep_data.py (held-out text; only character counts are used)")
@@ -132,5 +141,5 @@ for name, key in (("generation (tg128)", "tg_tps_mean"), ("prompt processing (pp
     out.append(f"| {name} | {c[0]:.2f} | {c[1]:.3f} | {res:.2f} | {s[0] / s[2]:.2f} | {48 / 24:.2f} |")
     J["a2_fit"][key] = dict(intercept_ms=float(c[0]), slope_ms_per_visit=float(c[1]), max_residual_ms=res, speed_ratio_1p_over_3p=float(s[0] / s[2]))
 open(f"{R}/a1_extra_stats.md", "w").write("\n".join(out) + "\n")
-json.dump(dict(setup=SETUP, **J), open(f"{R}/a1_extra_stats.json", "w"), indent=1, default=float)
+open(f"{R}/a1_extra_stats.json", "w").write(dumps(dict(setup=SETUP, **J), 3) + "\n")
 print("\n".join(out))

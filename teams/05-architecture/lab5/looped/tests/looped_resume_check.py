@@ -14,6 +14,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+import torch
 
 import test_week2_team7_checkpoints as team7_tests
 import looped_arms_check as arms
@@ -39,6 +40,19 @@ def artifacts_for(rows):
     )
 
 
+# The lab pin. Below it, Team 7's checkpoint loader (ckpt.py, _restore_one -> torch.distributed.checkpoint
+# set_optimizer_state_dict) raises KeyError for the optimizer state of a parameter that has none yet, so these checks
+# cannot run. This is a plain version test (torch.__version__ is a TorchVersion that compares as a version, as in Team 7's
+# restore_test.py), not a try/except: on 2.14.1 or newer nothing is skipped and every error is a failure.
+MIN_TORCH = "2.14.1"
+BELOW_PIN = torch.__version__ < MIN_TORCH
+SKIP_REASON = (
+    f"resume checks need torch >= {MIN_TORCH} (the lab pin), found {torch.__version__}: below the pin Team 7's checkpoint "
+    "loader raises KeyError in set_optimizer_state_dict; skipped, not passed. Run them on the pin."
+)
+
+
+@unittest.skipIf(BELOW_PIN, SKIP_REASON)
 class LoopResumeTests(unittest.TestCase):
     def test_team7_resume_bit_equal_for_loop_arms(self):
         for arm in ("IM", "SM"):

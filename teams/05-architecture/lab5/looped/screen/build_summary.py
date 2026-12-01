@@ -1,4 +1,5 @@
-"""summary.md of the early screen from the per-arm JSON files:  python build_summary.py <results dir>"""
+"""summary.md and summary.json of the early screen from the per-arm JSON files:  python build_summary.py <results dir>
+summary.json holds the numbers the README and its figures use; the per-arm files are in the log tarball (../LOGS.md)."""
 import json, os, sys
 S = sys.argv[1]
 R = {a: json.load(open(f'{S}/{a}.json')) for a in ['R', 'AR', 'IM'] if os.path.exists(f'{S}/{a}.json')}
@@ -36,3 +37,16 @@ for a in R:
     if h: L.append(f"| {a} | {f(h.get('groups/english_bpb'))} | {f(h.get('groups/code_bpb'))} | {f(h.get('groups/indic_mean_bpb'))} | {f(h.get('three_group_bpb'))} |")
 open(f'{S}/summary.md', 'w').write('\n'.join(L) + '\n')
 print('\n'.join(L))
+J = {}
+for a in R:
+    r = R[a]; h0 = r['heldout']['step_0']; h3 = r['heldout'].get('step_300', {})
+    J[a] = dict(steps_done=r['steps_done'], step0_bpb=h0['bpb'], step300_bpb=h3.get('bpb'),
+                english_step0=h0.get('groups/english_bpb'), english_step300=h3.get('groups/english_bpb'),
+                indic_mean_step0=h0.get('groups/indic_mean_bpb'), indic_mean_step300=h3.get('groups/indic_mean_bpb'),
+                code_step300=h3.get('groups/code_bpb'), three_group_step300=h3.get('three_group_bpb'),
+                train_loss_mean_last_50=r.get('train_loss_mean_last_50'), s_per_step_median=r.get('median_s_per_step_after_warmup'),
+                real_tokens_per_s_median=r.get('real_tokens_per_s_median'), scored_tokens_per_step_mean=r.get('scored_tokens_per_step_mean'),
+                mps_driver_memory_gb=max(r['peak_memory_gb_reported'].values()) if 'peak_memory_gb_reported' in r else None,
+                clipping_applied_steps=r.get('clipping_applied_steps'), gradient_norm_median=r.get('gradient_norm', {}).get('median'),
+                wall_seconds_trainer=r.get('wall_seconds_trainer'))
+open(f'{S}/summary.json', 'w').write('{\n' + ',\n'.join(f' {json.dumps(a)}: {json.dumps(v)}' for a, v in J.items()) + '\n}\n')

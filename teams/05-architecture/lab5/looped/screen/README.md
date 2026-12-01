@@ -2,7 +2,7 @@ Sourav Dhar · GitHub @sourav-dhar · Team 12 rotation, for Team 5
 
 # Mac early screen: R, AR, IM (details)
 
-**Proxy results, not a production claim. Not a recommendation for our model's design.** The summary and the reading are in `../README.md`; this file has the per-slice numbers, the telemetry and the steps to reproduce. The generated table file is `results/summary.md` (made by `build_summary.py` from `results/R.json`, `AR.json`, `IM.json`).
+**Proxy results, not a production claim. Not a recommendation for our model's design.** The summary and the reading are in `../README.md`; this file has the per-slice numbers, the telemetry and the steps to reproduce. The generated files are `results/summary.md` and `results/summary.json` (made by `build_summary.py` from `R.json`, `AR.json` and `IM.json`, the per-step records, which are in the log tarball, `../LOGS.md`, not in the repository).
 
 **Label: early screen on a Mac GPU, below the 49M to 100M protocol: dry run 2's 176M-parameter shape (outside the 49M to 100M range), about 1.6M real tokens (5,285 per step x 300; protocol: 100M to 500M), one seed (1234; protocol: at least 2), 300 of 1,221 steps, rows of 1024, fp32, trainer in smoke mode, not bit-reproducible on MPS; proposed, to be tested to TSAI's protocol.**
 
@@ -22,7 +22,7 @@ Setup: as above; group means as the harness reports them (`groups/english_bpb`, 
 | AR | 2.0060 | 3.6346 | 2.1142 | 2.5850 |
 | IM | 1.9882 | 3.6654 | 2.1504 | 2.6013 |
 
-Setup: as above; step 0 and step 300, R arm, from `results/R.json`.
+Setup: as above; step 0 and step 300, R arm, from `results/R.json` (tarball).
 
 | group | step 0 | step 300 |
 |---|---|---|
@@ -42,7 +42,7 @@ The training text is English only, so English and science fall and the Indic mea
 
 ## Loop telemetry in IM
 
-Setup: as above, IM arm only, from `results/IM.json` (`loop_gain_abs_mean_every_10`, `loop_exit_nll`).
+Setup: as above, IM arm only, from `results/IM.json` (tarball; `loop_gain_abs_mean_every_10`, `loop_exit_nll`).
 
 - The gates opened: the mean absolute gain went from 0.0015 at step 10 to 0.046 at 50, 0.17 at 100, 0.36 at 200 and 0.49 at 300, so the zero-initialised gate opens within a few hundred steps under Muon here.
 - Early-exit probe (mean next-token NLL on 8 held-out windows after 1, 2 and 3 passes): 6.603, 6.485, 6.418 at step 300.
@@ -79,4 +79,4 @@ In a scratch copy of `1712677c` (macOS with an MPS torch):
 
 The held-out file is `heldout_v1.jsonl` (1,059 documents, sha256 `21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb`).
 
-The recorded sha256 of the config files are in `results/*.json`. They equal the committed files, except that the comments of `arms/ar_attn_res.yaml` and `arms/im_loop_middle.yaml` were edited after the runs (comment lines only; no key changed), so the recorded values of those two are those of the files as run.
+The recorded sha256 of the config files are in `results/R.json`, `AR.json` and `IM.json` (tarball). They equal the committed files, except that the comments of `arms/ar_attn_res.yaml` and `arms/im_loop_middle.yaml` were edited after the runs (comment lines only; no key changed), so the recorded values of those two are those of the files as run.

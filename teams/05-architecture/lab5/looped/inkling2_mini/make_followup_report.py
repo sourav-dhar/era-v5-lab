@@ -6,6 +6,15 @@ Bootstrap: stratified by slice, resample documents (same resampled indices for e
 Printed numbers are POINT estimates on the full subset; the bracket is the 2.5/97.5 percentile interval of the bootstrap distribution."""
 import argparse, json, math, os, sys
 import numpy as np
+
+
+def dumps(o, depth, ind=0):
+    """JSON with the first `depth` levels of objects indented, one line for everything below: a small file a person can read."""
+    if depth <= 0 or not isinstance(o, dict) or not o:
+        return json.dumps(o, default=float)
+    pad = " " * (ind + 1)
+    body = ",\n".join(f"{pad}{json.dumps(k)}: {dumps(v, depth - 1, ind + 1)}" for k, v in o.items())
+    return "{\n" + body + "\n" + " " * ind + "}"
 ap = argparse.ArgumentParser(); ap.add_argument("--results", required=True, help="folder with the a1_, v1_ and n1_ per-document files"); R = ap.parse_args().results
 B = 2000; LN2 = math.log(2)
 SL = ["en", "hi", "bn", "ta", "te", "kn", "ml", "mr", "gu", "pa", "or", "as", "math", "sci", "code"]
@@ -192,6 +201,6 @@ if os.path.exists(D1P):
     pm = max(x["max_abs"] for x in pl) if pl else float("nan")
     out.append(f"3. The splits sit at near-ties: gaps of 0.004 to 0.014 nats (top-1 and top-2 probabilities differ by 0.4 to 1.4 percent relative), against a median gap of {g['median']:.1f} nats; in each path at most 12 of the 3,276 positions have a smaller gap (rank 2 to 13). The two paths do not compute identical numbers: on the shared prefix before the split (130 to 154 tokens), the chosen-token log-probability differs between alone and DSpark verification by up to {pm:.3f} nats on these two prompts (up to {max(x['max_abs'] for x in pl_all):.3f} nats over all 20 prompts), larger than the split gaps. So the pattern is consistent with a small numerical difference between the two paths (verification evaluates several tokens in one batch, so the matmul shapes differ on Metal) flipping a near-tie; I did not test that cause directly.")
     out.append("4. Limits: one run per mode and one pass over 20 prompts (2 differences in 20); after the split the two texts diverge, so nothing is claimed about later tokens; the generation uses the model's chat template with reasoning tokens counted in the 192; the check does not prove that DSpark verification is exact in general, only that the two differences seen here are near-ties and the model alone is repeatable. The machine ran on battery power for D1 (63%, not AC as in A3); greedy decoding does not depend on that. Raw ids, text and log-probabilities: local `partA/data/d1_*.json` only.")
-json.dump(dict(setup=SETUP, **J), open(f"{R}/followups_numbers.json", "w"), indent=1, default=float)
+open(f"{R}/followups_numbers.json", "w").write(dumps(dict(setup=SETUP, **J), 3) + "\n")
 open(f"{R}/summary_followups.md", "w").write("\n".join(out) + "\n")
 print("\n".join(out))

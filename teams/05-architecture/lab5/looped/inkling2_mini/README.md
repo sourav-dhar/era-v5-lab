@@ -54,25 +54,28 @@ python $A/run_followup_nll.py --nll $WORK/bin/nll --model $MODELS/Inkling-2-Mini
   --passes 3,1,6 --data $WORK/a1_subset.tsv --outdir $WORK/results --logdir $WORK/logs
 
 # tables and intervals (CPU, seconds); they read the per-document files in --results
-cp -R $A/results/. $WORK/results/      # the committed per-document files; skip this line to use your own runs from above
+# the per-document files are in the log tarball (../LOGS.md): fetch it, check its sha256, and extract it next to the committed files
+cp -R $A/results/. $WORK/results/      # the committed summaries, plus the extracted per-document files; skip this line to use your own runs from above
 python $A/make_report.py --results $WORK/results
 python $A/make_followup_report.py --results $WORK/results
 python $A/a1_extra_stats.py --results $WORK/results --data $WORK/a1_subset.tsv
 ```
 
-The tables in `results/` were made by exactly these scripts from the committed per-document files, so the last three commands reproduce `summary_tables.md`, `summary_followups.md`, `followups_numbers.json` and `a1_extra_stats.*` without a GPU (check with `diff`).
+The tables in `results/` were made by exactly these scripts from the per-document files in the log tarball (`../LOGS.md`), so the last three commands reproduce `summary_tables.*`, `summary_followups.md`, `followups_numbers.json` and `a1_extra_stats.*` without a GPU (check with `diff`; `LOGS.md` has the exact commands, and they were run byte for byte). The summary JSONs are written with the first two or three levels indented and one line below that, so a file stays short; they hold the same numbers as the files the first version of this note had, minus the raw llama.cpp log lines that stay in `a2_speed_memory.json` in the tarball.
 
 ## What is in `results/` (numbers only)
 
+Rows marked **(tarball)** are in the release asset `looped-note-logs-v1.tar.gz`, not in the repository; see `../LOGS.md`. The rest is committed.
+
 | file | content |
 |---|---|
-| `a1_perdoc_passes{1..6,base}.jsonl` | per document: slice, id, bytes, tokens, scored tokens and bytes, NLL in nats (6 significant digits); the last line is the run summary. `base` is no override |
-| `a1_loss_per_pass.json` | per slice and pass count totals, the commands used, wall time |
-| `a1_sanity_hp_{3,base}.jsonl` | the first 40 documents at 17 digits, with and without the 3-pass override: 40/40 lines identical |
+| `a1_perdoc_passes{1..6,base}.jsonl` (tarball) | per document: slice, id, bytes, tokens, scored tokens and bytes, NLL in nats (6 significant digits); the last line is the run summary. `base` is no override |
+| `a1_loss_per_pass.json` (tarball) | per slice and pass count totals, the commands used, wall time |
+| `a1_sanity_hp_{3,base}.jsonl` (tarball) | the first 40 documents at 17 digits, with and without the 3-pass override: 40/40 lines identical |
 | `a1_subset_manifest.json` | the 180 document ids, bytes per slice, and the sha256 of the TSV and of the two held-out files |
-| `a2_speed_memory.json` | per pass count: 3 repetitions of pp512 and tg128, buffer sizes from the llama.cpp log, `/usr/bin/time -l` memory |
-| `v1_perdoc_passes*.jsonl` (+ `.meta.json`) | variable-loop research model, 1 to 6 passes and no override, 17 digits; `v1_pass8_failed.meta.json` is the 8-pass attempt that aborted while building the graph (a llama.cpp node-budget limit, see `summary_followups.md`) |
-| `n1_perdoc_passes{1,3,6}.jsonl` (+ `.meta.json`) | NVFP4 file at 1, 3, 6 passes, 17 digits |
+| `a2_speed_memory.json` (tarball) | per pass count: 3 repetitions of pp512 and tg128, buffer sizes from the llama.cpp log, `/usr/bin/time -l` memory |
+| `v1_perdoc_passes*.jsonl` (+ `.meta.json`) (tarball) | variable-loop research model, 1 to 6 passes and no override, 17 digits; `v1_pass8_failed.meta.json` is the 8-pass attempt that aborted while building the graph (a llama.cpp node-budget limit, see `summary_followups.md`) |
+| `n1_perdoc_passes{1,3,6}.jsonl` (+ `.meta.json`) (tarball) | NVFP4 file at 1, 3, 6 passes, 17 digits |
 | `summary_tables.md` / `.json` | A1 and A2 tables (point estimate with 95% intervals) |
 | `summary_followups.md`, `followups_numbers.json` | V1 and N1 tables |
 | `a1_extra_stats.md` / `.json` | per-slice intervals, the Indic and code comparison in three units, the A2 straight-line fit |

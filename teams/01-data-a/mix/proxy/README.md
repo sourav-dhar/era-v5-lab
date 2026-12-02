@@ -134,7 +134,7 @@ before any container starts (it already lists the run folders; it reads the mani
 (1) **code**: sha256 of `train_proxy.py`, `model.py`, `mixture.py`, `eval_proxy.py`, `common.py` and of the other-team files they import (Team 5's `week2/optim.py` and `__init__.py`, Team 6's
 `dataio/loader.py`, `tokenizer.py`, `__init__.py`); `modal_app.py`, `analyze.py` and `reuse.py` only orchestrate, analyse or decide, so they are recorded (`code_files_sha256`) but may differ;
 (2) **configuration**: seed, token budget and the steps it gives, seq_len, rows, micro_rows, device, autocast, head_chunk, model size, tokenizer sha256, optimizer config, gradient clip, torch release;
-(3) **mix and weights**: sha256 of the mix yaml, its resolved lane weights, `exclude_packs`, sha256 of the Indic split csv, and sha256 of the `--doc-weights` file (or none);
+(3) **mix and weights**: sha256 of the mix yaml, its resolved lane weights, `exclude_packs`, sha256 of the Indic split csv, and sha256 of the `--doc-weights` file and of the `--anneal-keep` file (or none);
 (4) **shards**: the sha256 of every train shard-v1 manifest (it carries the payload's own hash), their count and one hash of the set;
 (5) **eval inputs**: sha256 of `heldout_v1.jsonl`, and the validation shard set (count and set hash), and the eval summaries must be of this manifest's model (`checkpoint_sha256` = `model_sha256`).
 Anything that differs, or that the old manifest does not record, makes `main` print `REFUSED <arm> s<seed>` with each key, old and new value (hashes cut to 12 characters) and exit 1; nothing is
@@ -251,6 +251,29 @@ file was not recorded, so its token counts, about 29% of the English tokens remo
 a 100M-token run (6,103 steps = 99,991,552 tokens) asks English for 49,995,776 tokens, which is more than is left,
 so the log says `lane english would REPEAT ... about 1.0 passes (the file causes this repeat)`. A 5-step MPS run with this file trained normally
 (loss 11.90 -> 11.13) and wrote the manifest. No file, 30 steps on the real shards: byte-identical batches to the code before this option.
+
+## Annealing keep-list (`--anneal-keep`, for D7)
+
+D7 asks whether training's last phase on the best documents helps. `--anneal-keep <csv>` (columns `doc_id,pack_id`) names those
+documents for some packs; the WSD decay (the last `decay_frac` of the steps) is the annealing phase.
+
+- **Before the decay** the named packs serve every document except the listed ones; **from its first step** (`common.anneal_from_step`:
+  `steps - round(decay_frac x steps) + 1`, step 5,494 of 6,103) they serve only the listed ones. The switch rebuilds the pack's current
+  epoch from its seeded permutation, so the listed documents, held back until then, are read once and nothing is read twice while
+  they last. A decay longer than the listed documents starts new epochs of them.
+- **Shares do not move.** Lane shares are those of `--weights`, and the pack shares inside a lane stay at the full token counts (or the
+  `--doc-weights` values), so only which documents fill a named pack changes. Packs not in the file, and the Indic lane, are untouched
+  (the file may not name an Indic pack).
+- Pieces already taken from a lane (ready) when the switch comes are delivered as they are (at most about one piece per lane); the untaken rest of an unlisted document of an annealed pack that a lane was in the middle of (its queue) is dropped, and subtracted from that pack's drawn count. `sampler_summary.json` (`anneal.switch`) counts both (`tokens_taken_before_switch`, `queued_tokens_dropped`).
+- `--anneal-keep` takes a `.csv` only. With `--doc-weights` too, each annealed pack needs a listed and an unlisted document with weight > 0, else the run is refused at start.
+- The arm is `<arm>+<file stem>-<sha8>`, after any doc-weights part; `analyze.py` compares it with the baseline and keeps it out of the fit.
+- Refused: a doc_id twice, a pack with no train shards, an Indic pack, a doc_id that is not a train document of its pack, a pack left with
+  nothing for one phase. Without the file the sampler is unchanged (`tests/test_anneal.py`).
+
+On Modal, upload the file like a doc-weights file and pass its name:
+
+    modal run modal_app.py::upload_doc_weights --file d7_anneal_top10.csv
+    modal run --detach modal_app.py::main --arms B0 --seeds 1234,1235,1236 --anneal-keep d7_anneal_top10.csv
 
 ## Outputs of a run
 

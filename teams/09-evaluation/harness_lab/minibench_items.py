@@ -248,6 +248,61 @@ def clean_hellaswag(text):
     return re.sub(r"\[.*?\]", "", text.strip().replace(" [title]", ". ")).replace("  ", " ")
 
 
+def cut_article(text, limit):
+    """The article up to its last whitespace before ``limit`` bytes; unchanged if it already fits."""
+    text = text.strip()
+    raw = text.encode("utf-8")
+    if len(raw) <= limit:
+        return text
+    head = raw[:limit].decode("utf-8", errors="ignore")  # never splits a character
+    if raw[limit:limit + 1].isspace():                    # the cut already falls on a word boundary
+        return head.rstrip()
+    cut = max((i for i, char in enumerate(head) if char.isspace()), default=0)
+    if cut == 0:
+        raise ValueError(f"No whitespace inside the first {limit} bytes of an article")
+    return head[:cut].rstrip()
+
+
+def indic_generation_items(cfg, count, pin, paths):
+    """IndicGenBench XQuAD-IN and CrossSum-IN as gold-reference items: ``igb_<task>_<lang>_gen``.
+
+    ``paths`` are the pin's files after ``verified_files`` (SHA-256 checked). Only ``examples`` is read from a file;
+    the ``canary`` field is never touched. XQuAD-IN keeps the first ``count`` examples in file order whose context
+    fits ``xquad_max_context_bytes`` and holds the first answer; CrossSum-IN takes the first ``count`` examples with
+    the English article cut to ``crosssum_max_article_bytes``. Item text never reaches a result:
+    ``item_identity`` hashes it.
+    """
+    by_name = dict(zip(pin["files"], paths))
+    tasks = {}
+    for lang, language in cfg["languages"].items():
+        files = {"xquad": f"xquad_in/xquad_{lang}_test.json",
+                 "crosssum": f"crosssum_in/crosssum_english-{lang}_test.json"}
+        data = {task: json.loads(by_name[name].read_bytes())["examples"] for task, name in files.items()}
+        items = []
+        for example in data["xquad"]:
+            context, answer = example["context"].strip(), example["answers"][0]["text"].strip()
+            if len(context.encode("utf-8")) > cfg["xquad_max_context_bytes"] or not answer or answer not in context:
+                continue
+            items.append(Item(f"{lang}/{example['id']}", f"{context}\nQuestion: {example['question'].strip()}\nAnswer:",
+                              (f" {answer}",), 0))
+            if len(items) == count:
+                break
+        if len(items) != count:
+            raise ValueError(f"XQuAD-IN {lang}: only {len(items)} of {count} examples pass "
+                             "the context and answer filter")
+        tasks[f"igb_xquad_{lang}_gen"] = items
+        examples = data["crosssum"][:count]
+        if len(examples) != count or any(not e["text"].strip() or not e["summary"].strip() for e in examples):
+            raise ValueError(f"CrossSum-IN {lang}: needs {count} examples with an article and a summary")
+        limit = cfg["crosssum_max_article_bytes"]
+        tasks[f"igb_crosssum_{lang}_gen"] = [
+            Item(f"{lang}/{index}", f"{cut_article(e['text'], limit)}\nSummary in {language}:",
+                 (f" {e['summary'].strip()}",), 0)
+            for index, e in enumerate(examples)
+        ]
+    return tasks
+
+
 def load_items(cfg, profile, cache_roots, milu_spec_path):
     counts = cfg["profiles"][profile]
     pins = cfg["datasets"]
@@ -321,6 +376,9 @@ def load_items(cfg, profile, cache_roots, milu_spec_path):
         tasks[f"arith_v1_{kind}"] = arithmetic_items(kind, counts["arithmetic_per_kind"], cfg["arithmetic"]["seed"])
     for kind in cfg["latex"]["kinds"]:
         tasks[f"latex_v1_{kind}"] = latex_items(kind, counts["latex_per_kind"], cfg["latex"]["seed"])
+    pin = pins["indicgenbench"]
+    tasks.update(indic_generation_items(cfg["indic_generation"], counts["indic_gen_per_language"], pin,
+                                        verified_files(cache_roots, pin)))
     return tasks
 
 
